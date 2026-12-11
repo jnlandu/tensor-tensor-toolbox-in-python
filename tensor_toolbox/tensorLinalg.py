@@ -236,6 +236,11 @@ def t_pinv_apply(Ablk, Bblk, rcond=1e-12):
 
     Ablk: (m, r, p)
     Bblk: (m, k, p)
+    rcond: relative cutoff of torch.linalg.pinv, applied in each Fourier slice:
+        singular values below rcond * (largest singular value of that slice)
+        are treated as zero. None: PyTorch's default, max(m, r) * eps of the
+        dtype (eps = 1.19e-7 in float32). Default 1e-12 (no truncation in
+        practice in float32).
     Returns:
         X: (r, k, p)
     """
@@ -252,7 +257,10 @@ def t_pinv_apply(Ablk, Bblk, rcond=1e-12):
     for s in range(p):
         As = Af[:, :, s]  # (m, r)
         Bs = Bf[:, :, s]  # (m, k)
-        Xf[:, :, s] = torch.linalg.pinv(As, rcond=rcond) @ Bs
+        # torch.linalg.pinv rejects rcond=None; without rcond/rtol/atol it uses
+        # its default cutoff max(m, r) * eps.
+        As_pinv = torch.linalg.pinv(As) if rcond is None else torch.linalg.pinv(As, rcond=rcond)
+        Xf[:, :, s] = As_pinv @ Bs
 
     # Back to spatial domain (real tensors assumed)
     X = torch.fft.ifft(Xf, dim=2).real
